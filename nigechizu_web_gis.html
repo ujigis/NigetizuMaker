@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>逃げ地図メーカー ｜ 浸水想定区域オーバーレイ・ウェブGIS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --ink:#12233a;
+    --paper:#f4f6f3;
+    --panel:#ffffff;
+    --line:#d7ddd4;
+    --river:#1f6f8b;
+    --flood-1:#bfe3ef;
+    --flood-2:#6cb7d6;
+    --flood-3:#2f86ad;
+    --flood-4:#16506e;
+    --danger:#c3552f;
+    --accent:#e0a13a;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:"Hiragino Sans","Yu Gothic",-apple-system,"Segoe UI",sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    overflow:hidden;
+  }
+  header{
+    background:var(--ink);
+    color:#eef1e9;
+    padding:14px 20px;
+    display:flex;
+    align-items:baseline;
+    gap:14px;
+    flex-shrink:0;
+    border-bottom:3px solid var(--river);
+  }
+  header h1{
+    font-size:17px;
+    margin:0;
+    font-weight:700;
+    letter-spacing:.02em;
+  }
+  header span{
+    font-size:12px;
+    color:#c9d3c4;
+  }
+  .layout{
+    flex:1;
+    display:flex;
+    min-height:0;
+  }
+  .sidebar{
+    width:300px;
+    flex-shrink:0;
+    background:var(--panel);
+    border-right:1px solid var(--line);
+    overflow-y:auto;
+    padding:16px;
+  }
+  .sidebar h2{
+    font-size:12px;
+    color:var(--river);
+    text-transform:none;
+    letter-spacing:.04em;
+    margin:22px 0 8px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:5px;
+  }
+  .sidebar h2:first-child{margin-top:0;}
+  .row{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px;}
+  .row label{flex:1;cursor:pointer;}
+  select, input[type=text], input[type=date]{
+    width:100%;
+    padding:7px 8px;
+    border:1px solid var(--line);
+    border-radius:3px;
+    font-size:13px;
+    background:#fff;
+    color:var(--ink);
+    font-family:inherit;
+  }
+  button{
+    font-family:inherit;
+    font-size:13px;
+    border:none;
+    border-radius:3px;
+    padding:9px 10px;
+    cursor:pointer;
+    width:100%;
+  }
+  .btn-primary{background:var(--river);color:#fff;font-weight:600;}
+  .btn-primary:hover{background:#185a72;}
+  .btn-secondary{background:#eef1e9;color:var(--ink);border:1px solid var(--line);}
+  .btn-secondary:hover{background:#e3e8dd;}
+  .btn-row{display:flex;gap:6px;}
+  .upload-box{
+    border:1.5px dashed var(--line);
+    border-radius:4px;
+    padding:12px;
+    text-align:center;
+    font-size:12px;
+    color:#5b6a5f;
+    background:#fafbf9;
+  }
+  .upload-box input{margin-top:6px;font-size:11px;width:100%;}
+  .note{font-size:11.5px;color:#6b7a6e;line-height:1.6;margin-top:6px;}
+  .legend-item{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:4px 0;}
+  .swatch{width:16px;height:16px;border-radius:2px;flex-shrink:0;border:1px solid rgba(0,0,0,.15);}
+  #layerList{font-size:12.5px;}
+  #layerList .row{justify-content:space-between;}
+  #layerList .rm{width:auto;padding:2px 8px;background:none;color:var(--danger);font-size:11px;}
+  .map-area{flex:1;position:relative;min-width:0;}
+  #map{width:100%;height:100%;}
+  .frame-guide{
+    position:absolute;
+    border:2px dashed var(--danger);
+    pointer-events:none;
+    z-index:500;
+    box-shadow:0 0 0 2000px rgba(18,35,58,.25);
+  }
+  .frame-label{
+    position:absolute;
+    top:-24px;left:0;
+    background:var(--danger);
+    color:#fff;
+    font-size:11px;
+    padding:2px 7px;
+    border-radius:2px;
+    white-space:nowrap;
+  }
+  .status{
+    position:absolute;
+    bottom:10px;left:10px;
+    background:rgba(255,255,255,.92);
+    padding:5px 10px;
+    font-size:11.5px;
+    border-radius:3px;
+    z-index:500;
+    color:#445;
+    box-shadow:0 1px 3px rgba(0,0,0,.15);
+  }
+  .field-popup{font-size:12px;line-height:1.6;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>逃げ地図メーカー</h1>
+  <span>浸水想定区域 × 地理院地図 ｜ ブラウザだけで動くウェブGIS（サンプル版）</span>
+</header>
+
+<div class="layout">
+  <div class="sidebar">
+
+    <h2>背景地図</h2>
+    <div class="row">
+      <select id="baseSelect">
+        <option value="std">地理院地図（標準）</option>
+        <option value="pale">地理院地図（淡色）</option>
+        <option value="photo">地理院地図（写真）</option>
+      </select>
+    </div>
+
+    <h2>浸水想定区域</h2>
+    <div class="row"><input type="checkbox" id="toggleSample" checked><label for="toggleSample">サンプル浸水データを表示</label></div>
+    <div class="legend-item"><div class="swatch" style="background:var(--flood-1)"></div>0.5m未満</div>
+    <div class="legend-item"><div class="swatch" style="background:var(--flood-2)"></div>0.5〜3m</div>
+    <div class="legend-item"><div class="swatch" style="background:var(--flood-3)"></div>3〜5m</div>
+    <div class="legend-item"><div class="swatch" style="background:var(--flood-4)"></div>5m以上</div>
+    <div class="note">これは今庄付近を想定したダミーデータです。実際の浸水想定区域データに差し替える場合は、下の「データを読み込む」からアップロードしてください。</div>
+
+    <h2>データを読み込む</h2>
+    <div class="upload-box">
+      Shapefile（.zip）または GeoJSON（.geojson / .json）
+      <input type="file" id="fileInput" accept=".zip,.geojson,.json">
+    </div>
+    <div class="note">Shapefileは .shp .dbf .prj などをまとめた .zip をそのまま選んでください。QGISのインストールは不要です。深さの属性列がある場合は自動で濃淡表示します。</div>
+    <div id="layerList" style="margin-top:8px;"></div>
+
+    <h2>逃げ地図の出力</h2>
+    <div class="row"><label for="titleInput" style="flex:0 0 60px;">タイトル</label><input type="text" id="titleInput" value="○○地区 逃げ地図"></div>
+    <div class="row"><label for="authorInput" style="flex:0 0 60px;">作成者</label><input type="text" id="authorInput" value=""></div>
+    <div class="row"><label for="sizeSelect" style="flex:0 0 60px;">用紙</label>
+      <select id="sizeSelect">
+        <option value="A4L">A4 横</option>
+        <option value="A4P">A4 縦</option>
+        <option value="A3L" selected>A3 横</option>
+        <option value="A3P">A3 縦</option>
+      </select>
+    </div>
+    <div class="note">地図上の赤い破線の枠内が出力範囲になります。枠が見える位置・縮尺までドラッグ／ズームしてから出力してください。</div>
+    <div class="btn-row" style="margin-top:8px;">
+      <button class="btn-secondary" id="btnPNG">PNG保存</button>
+      <button class="btn-primary" id="btnPDF">PDF出力</button>
+    </div>
+  </div>
+
+  <div class="map-area">
+    <div id="map"></div>
+    <div class="frame-guide" id="frameGuide"><div class="frame-label" id="frameLabel">出力範囲</div></div>
+    <div class="status" id="statusBar">読み込み中…</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/shpjs/6.2.0/shp.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+/* ---------- 地図の初期化（地理院地図タイル） ---------- */
+const map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([35.7215, 136.1200], 14); // 南越前町今庄付近
+
+const baseLayers = {
+  std:   L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {maxZoom:18, attribution:'地理院タイル（標準地図）', crossOrigin:true}),
+  pale:  L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {maxZoom:18, attribution:'地理院タイル（淡色地図）', crossOrigin:true}),
+  photo: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', {maxZoom:18, attribution:'地理院タイル（写真）', crossOrigin:true}),
+};
+let currentBase = baseLayers.std.addTo(map);
+document.getElementById('baseSelect').addEventListener('change', e=>{
+  map.removeLayer(currentBase);
+  currentBase = baseLayers[e.target.value].addTo(map);
+});
+
+L.control.scale({imperial:false, position:'bottomright'}).addTo(map);
+
+/* ---------- 浸水深に応じた配色 ---------- */
+function depthColor(d){
+  if (d == null) return 'var(--flood-2)';
+  if (d < 0.5) return getCss('--flood-1');
+  if (d < 3)   return getCss('--flood-2');
+  if (d < 5)   return getCss('--flood-3');
+  return getCss('--flood-4');
+}
+function getCss(varName){
+  return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+}
+function findDepthField(props){
+  if(!props) return null;
+  const keys = Object.keys(props);
+  const cand = keys.find(k => /深|depth|浸水/i.test(k));
+  return cand || null;
+}
+function styleFeature(feature){
+  const props = feature.properties || {};
+  const field = findDepthField(props);
+  const val = field ? parseFloat(props[field]) : null;
+  return {
+    color:'#0c3550',
+    weight:1,
+    fillColor: depthColor(isNaN(val)?null:val),
+    fillOpacity:0.55
+  };
+}
+function bindPopup(feature, layer){
+  const props = feature.properties || {};
+  const rows = Object.entries(props).map(([k,v])=>`<div><b>${k}</b>: ${v}</div>`).join('');
+  layer.bindPopup(`<div class="field-popup">${rows || '属性情報なし'}</div>`);
+}
+
+/* ---------- サンプル浸水想定区域（ダミーデータ） ---------- */
+const sampleGeoJSON = {
+  "type":"FeatureCollection",
+  "features":[
+    {"type":"Feature","properties":{"浸水深_m":0.3},"geometry":{"type":"Polygon","coordinates":[[
+      [136.108,35.716],[136.132,35.716],[136.132,35.727],[136.108,35.727],[136.108,35.716]
+    ]]}},
+    {"type":"Feature","properties":{"浸水深_m":1.2},"geometry":{"type":"Polygon","coordinates":[[
+      [136.112,35.718],[136.128,35.718],[136.128,35.7255],[136.112,35.7255],[136.112,35.718]
+    ]]}},
+    {"type":"Feature","properties":{"浸水深_m":3.8},"geometry":{"type":"Polygon","coordinates":[[
+      [136.115,35.7195],[136.1245,35.7195],[136.1245,35.7235],[136.115,35.7235],[136.115,35.7195]
+    ]]}},
+    {"type":"Feature","properties":{"浸水深_m":6.0},"geometry":{"type":"Polygon","coordinates":[[
+      [136.1175,35.7205],[136.122,35.7205],[136.122,35.7225],[136.1175,35.7225],[136.1175,35.7205]
+    ]]}}
+  ]
+};
+let sampleLayer = L.geoJSON(sampleGeoJSON, {style:styleFeature, onEachFeature:bindPopup}).addTo(map);
+document.getElementById('toggleSample').addEventListener('change', e=>{
+  if(e.target.checked) sampleLayer.addTo(map); else map.removeLayer(sampleLayer);
+});
+
+/* ---------- 自前データのアップロード（Shapefile / GeoJSON） ---------- */
+const uploadedLayers = [];
+function addUploadedLayer(geojson, name){
+  const layer = L.geoJSON(geojson, {style:styleFeature, onEachFeature:bindPopup}).addTo(map);
+  uploadedLayers.push({name, layer});
+  renderLayerList();
+  try{ map.fitBounds(layer.getBounds(), {maxZoom:16}); }catch(e){}
+}
+function renderLayerList(){
+  const el = document.getElementById('layerList');
+  el.innerHTML = uploadedLayers.map((l,i)=>`
+    <div class="row">
+      <label><input type="checkbox" data-i="${i}" class="ul-toggle" checked> ${l.name}</label>
+      <button class="rm" data-i="${i}">削除</button>
+    </div>`).join('');
+  el.querySelectorAll('.ul-toggle').forEach(cb=>{
+    cb.addEventListener('change', e=>{
+      const i = +e.target.dataset.i;
+      if(e.target.checked) uploadedLayers[i].layer.addTo(map);
+      else map.removeLayer(uploadedLayers[i].layer);
+    });
+  });
+  el.querySelectorAll('.rm').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      const i = +e.target.dataset.i;
+      map.removeLayer(uploadedLayers[i].layer);
+      uploadedLayers.splice(i,1);
+      renderLayerList();
+    });
+  });
+}
+
+document.getElementById('fileInput').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  setStatus('データを読み込み中…');
+  try{
+    if(file.name.toLowerCase().endsWith('.zip')){
+      const buffer = await file.arrayBuffer();
+      const geojson = await shp(buffer);
+      const items = Array.isArray(geojson) ? geojson : [geojson];
+      items.forEach((g,idx)=> addUploadedLayer(g, file.name.replace('.zip','') + (items.length>1?`_${idx+1}`:'')));
+    } else {
+      const text = await file.text();
+      const geojson = JSON.parse(text);
+      addUploadedLayer(geojson, file.name);
+    }
+    setStatus('読み込み完了：' + file.name);
+  }catch(err){
+    console.error(err);
+    setStatus('読み込みエラー：' + err.message);
+    alert('データの読み込みに失敗しました。Shapefileの場合は .shp .shx .dbf .prj をまとめた.zipか確認してください。\n\n' + err.message);
+  }
+  e.target.value = '';
+});
+
+function setStatus(msg){ document.getElementById('statusBar').textContent = msg; }
+map.whenReady(()=> setStatus('地理院地図を表示中'));
+
+/* ---------- 出力範囲ガイド枠 ---------- */
+const PAGE_SIZES = { // mm
+  A4L:{w:297,h:210,label:'A4横'}, A4P:{w:210,h:297,label:'A4縦'},
+  A3L:{w:420,h:297,label:'A3横'}, A3P:{w:297,h:420,label:'A3縦'},
+};
+function updateFrame(){
+  const key = document.getElementById('sizeSelect').value;
+  const {w,h,label} = PAGE_SIZES[key];
+  const mapArea = document.querySelector('.map-area');
+  const areaW = mapArea.clientWidth, areaH = mapArea.clientHeight;
+  const margin = 40;
+  let boxW = areaW - margin*2, boxH = boxW * (h/w);
+  if(boxH > areaH - margin*2 - 24){
+    boxH = areaH - margin*2 - 24;
+    boxW = boxH * (w/h);
+  }
+  const frame = document.getElementById('frameGuide');
+  frame.style.width = boxW + 'px';
+  frame.style.height = boxH + 'px';
+  frame.style.left = ((areaW-boxW)/2) + 'px';
+  frame.style.top = ((areaH-boxH)/2) + 'px';
+  document.getElementById('frameLabel').textContent = '出力範囲（' + label + '）';
+}
+document.getElementById('sizeSelect').addEventListener('change', updateFrame);
+window.addEventListener('resize', updateFrame);
+setTimeout(updateFrame, 300);
+
+/* ---------- スケールバー用の距離計算 ---------- */
+function niceScaleMeters(targetMeters){
+  const pow10 = Math.pow(10, Math.floor(Math.log10(targetMeters)));
+  const n = targetMeters / pow10;
+  let nice = n<1.5?1:n<3.5?2:n<7.5?5:10;
+  return nice*pow10;
+}
+
+/* ---------- 出力（PNG / PDF） ---------- */
+async function exportMap(kind){
+  setStatus('出力用に画像を作成中…（少しお待ちください）');
+  const frame = document.getElementById('frameGuide');
+  const mapArea = document.querySelector('.map-area');
+  const mapDiv = document.getElementById('map');
+
+  // フレームのマップ内座標を取得
+  const frameRect = frame.getBoundingClientRect();
+  const mapRect = mapDiv.getBoundingClientRect();
+  const cropX = frameRect.left - mapRect.left;
+  const cropY = frameRect.top - mapRect.top;
+  const cropW = frameRect.width;
+  const cropH = frameRect.height;
+
+  try{
+    const fullCanvas = await html2canvas(mapDiv, {useCORS:true, allowTaint:false, logging:false});
+    const scaleRatio = fullCanvas.width / mapRect.width;
+    const crop = document.createElement('canvas');
+    crop.width = cropW*scaleRatio; crop.height = cropH*scaleRatio;
+    crop.getContext('2d').drawImage(fullCanvas, cropX*scaleRatio, cropY*scaleRatio, cropW*scaleRatio, cropH*scaleRatio, 0,0, crop.width, crop.height);
+
+    // 用紙サイズに合わせた最終キャンバス作成
+    const key = document.getElementById('sizeSelect').value;
+    const {w,h} = PAGE_SIZES[key];
+    const DPI = 150, MM_PER_IN = 25.4;
+    const pageW = Math.round(w/MM_PER_IN*DPI), pageH = Math.round(h/MM_PER_IN*DPI);
+    const out = document.createElement('canvas');
+    out.width = pageW; out.height = pageH;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,pageW,pageH);
+
+    const headerH = pageH*0.09, footerH = pageH*0.075, sideM = pageW*0.02;
+    // タイトル
+    ctx.fillStyle = '#12233a';
+    ctx.font = `bold ${Math.round(headerH*0.5)}px sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(document.getElementById('titleInput').value || '逃げ地図', sideM, headerH/2);
+    ctx.strokeStyle = '#1f6f8b'; ctx.lineWidth = pageH*0.004;
+    ctx.beginPath(); ctx.moveTo(0,headerH); ctx.lineTo(pageW,headerH); ctx.stroke();
+
+    // 地図本体
+    const mapY = headerH + pageH*0.01;
+    const mapH = pageH - headerH - footerH - pageH*0.02;
+    const mapW = pageW - sideM*2;
+    ctx.drawImage(crop, sideM, mapY, mapW, mapH);
+    ctx.strokeStyle = '#12233a'; ctx.lineWidth = 2;
+    ctx.strokeRect(sideM, mapY, mapW, mapH);
+
+    // 凡例（右下に重ねる）
+    const legendItems = [
+      ['0.5m未満', getCss('--flood-1')],
+      ['0.5〜3m', getCss('--flood-2')],
+      ['3〜5m', getCss('--flood-3')],
+      ['5m以上', getCss('--flood-4')],
+    ];
+    const lgW = pageW*0.16, lgItemH = pageH*0.028, lgPad = pageW*0.008;
+    const lgH = lgItemH*legendItems.length + lgPad*2 + pageH*0.028;
+    const lgX = pageW - sideM - lgW - pageW*0.015, lgY = mapY + mapH - lgH - pageH*0.015;
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.fillRect(lgX, lgY, lgW, lgH);
+    ctx.strokeStyle = '#888'; ctx.lineWidth=1; ctx.strokeRect(lgX, lgY, lgW, lgH);
+    ctx.fillStyle = '#12233a';
+    ctx.font = `bold ${Math.round(pageH*0.022)}px sans-serif`;
+    ctx.fillText('浸水深', lgX+lgPad, lgY+lgPad+pageH*0.014);
+    legendItems.forEach((item,i)=>{
+      const yy = lgY + lgPad + pageH*0.028 + i*lgItemH;
+      ctx.fillStyle = item[1];
+      ctx.fillRect(lgX+lgPad, yy, pageH*0.02, pageH*0.02);
+      ctx.strokeStyle='#555'; ctx.lineWidth=0.5; ctx.strokeRect(lgX+lgPad, yy, pageH*0.02, pageH*0.02);
+      ctx.fillStyle = '#12233a';
+      ctx.font = `${Math.round(pageH*0.018)}px sans-serif`;
+      ctx.fillText(item[0], lgX+lgPad+pageH*0.03, yy+pageH*0.01);
+    });
+
+    // 方位（北矢印）
+    const naX = sideM + pageW*0.03, naY = mapY + pageH*0.05;
+    ctx.strokeStyle = '#12233a'; ctx.fillStyle = '#12233a'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(naX, naY+pageH*0.04); ctx.lineTo(naX, naY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(naX, naY-pageH*0.012); ctx.lineTo(naX-pageH*0.01, naY+pageH*0.012); ctx.lineTo(naX+pageH*0.01, naY+pageH*0.012); ctx.closePath(); ctx.fill();
+    ctx.font = `bold ${Math.round(pageH*0.02)}px sans-serif`;
+    ctx.fillText('N', naX-pageH*0.008, naY-pageH*0.018);
+
+    // スケールバー（フレーム幅から実距離を概算）
+    const bounds = map.getBounds();
+    const westPt = map.latLngToContainerPoint(bounds.getSouthWest());
+    const eastPt = map.latLngToContainerPoint(bounds.getNorthEast());
+    const pxPerDeg = Math.abs(eastPt.x-westPt.x) / (bounds.getEast()-bounds.getWest());
+    const centerLat = bounds.getCenter().lat;
+    const metersPerPx = (111320*Math.cos(centerLat*Math.PI/180)) / pxPerDeg;
+    const frameMeters = cropW * metersPerPx;
+    const niceMeters = niceScaleMeters(frameMeters*0.25);
+    const barPxOnPage = (niceMeters/metersPerPx) * (mapW/cropW);
+    const sbX = sideM + pageW*0.02, sbY = mapY + mapH - pageH*0.03;
+    ctx.strokeStyle = '#12233a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(sbX, sbY); ctx.lineTo(sbX+barPxOnPage, sbY); ctx.stroke();
+    ctx.font = `${Math.round(pageH*0.016)}px sans-serif`;
+    ctx.fillStyle='#12233a';
+    ctx.fillText((niceMeters>=1000? (niceMeters/1000)+'km' : niceMeters+'m'), sbX, sbY-pageH*0.012);
+
+    // フッター
+    ctx.fillStyle = '#3f4a3f';
+    ctx.font = `${Math.round(footerH*0.34)}px sans-serif`;
+    const author = document.getElementById('authorInput').value;
+    const dateStr = new Date().toLocaleDateString('ja-JP');
+    ctx.fillText(`作成日: ${dateStr}　作成者: ${author||'-'}　出典: 国土地理院地図／浸水想定区域データ（本図はサンプルを含みます）`, sideM, pageH-footerH/2);
+
+    if(kind==='png'){
+      const a = document.createElement('a');
+      a.download = (document.getElementById('titleInput').value||'nigechizu') + '.png';
+      a.href = out.toDataURL('image/png');
+      a.click();
+    } else {
+      const { jsPDF } = window.jspdf;
+      const orientation = w>h ? 'landscape' : 'portrait';
+      const pdf = new jsPDF({orientation, unit:'mm', format:[w,h]});
+      pdf.addImage(out.toDataURL('image/jpeg',0.92), 'JPEG', 0,0,w,h);
+      pdf.save((document.getElementById('titleInput').value||'nigechizu') + '.pdf');
+    }
+    setStatus('出力が完了しました');
+  }catch(err){
+    console.error(err);
+    setStatus('出力エラー: ' + err.message);
+    alert('画像の生成に失敗しました。背景地図のタイルがまだ読み込み中の可能性があります。少し待って再度お試しください。\n\n' + err.message);
+  }
+}
+document.getElementById('btnPNG').addEventListener('click', ()=>exportMap('png'));
+document.getElementById('btnPDF').addEventListener('click', ()=>exportMap('pdf'));
+</script>
+</body>
+</html>
