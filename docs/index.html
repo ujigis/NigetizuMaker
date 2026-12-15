@@ -30,6 +30,7 @@ button.primary:hover{background:#185a72}
 .btns{display:flex;gap:6px;margin:8px 0}
 .btns button{flex:1}
 .intro{background:#f3f7f2;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-bottom:10px;font-size:12px;line-height:1.65;color:#33463a}.introimg{width:100%;height:150px;object-fit:cover;object-position:50% 45%;border-radius:4px;display:block}.cap{font-size:10.5px;color:#7a8c7f;margin:2px 0 6px}
+.intro .lead{font-weight:600;color:#1d3a2a;margin:0 0 8px}
 .intro p{margin:4px 0}.intro .lk{font-size:11.5px}.intro a{color:#2c6e8f}
 .credit{margin-top:18px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;line-height:1.65;color:#667a6b}.credit h2{font-size:12px;margin:0 0 4px}.credit p{margin:4px 0}.credit a{color:#2c6e8f}
 .note{font-size:11.5px;line-height:1.6;color:#667a6b;margin:5px 0}
@@ -53,7 +54,7 @@ button.primary:hover{background:#185a72}
 <body>
 <header>
   <h1>「逃げ地図用白地図（福井県版）」作成メーカー</h1>
-  <span>福井県の浸水想定区域・土砂災害警戒区域を地理院地図に重ねて、逃げ地図ワークショップ用の白地図（A0〜A4）を PDF・PNG で作れます。市町を選び、赤い枠に収めて保存するだけです。</span>
+  <span>Webブラウザだけで、逃げ地図用の白地図を作成できるウェブサイトです（現在は福井県の情報のみ）。</span>
   <a href="#" id="aboutLink">使い方・出典</a>
 </header>
 
@@ -61,6 +62,7 @@ button.primary:hover{background:#185a72}
 <div class="side">
 
   <div class="intro">
+    <p class="lead">福井県の浸水想定区域・土砂災害警戒区域を地理院地図に重ねて、逃げ地図ワークショップ用の白地図（A0〜A4）を PDF・PNG で作れます。市町を選び、赤い枠に収めて保存するだけです。</p>
     <img src="img/nigechizu_workshop.jpg" alt="逃げ地図づくりのようす（白地図に色鉛筆で避難路を描き込む）" class="introimg">
     <div class="cap">逃げ地図づくりのようす</div>
     <p><b>逃げ地図とは</b><br>白地図の上に、避難目標地点までの道のりを、避難にかかる時間ごとに色分けして描く地図です。「どこへ逃げるか」「どれくらい時間がかかるか」が見てわかります。地図をつくる過程で地域の情報を出し合い、防災意識を高めることが本来の目的です。</p>
