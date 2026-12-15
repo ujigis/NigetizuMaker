@@ -125,9 +125,9 @@ button.primary:hover{background:#185a72}
     <p><b>行政界</b>：国土数値情報（行政区域データ）。<b>町丁・字界</b>：政府統計の総合窓口（e-Stat）「境界データ（町丁・字等、2020年国勢調査）」を加工して作成。</p>
     <p><b>浸水深ラスター</b>：国土交通省・国土地理院「重ねるハザードマップ」のタイルを表示（確認用）。</p>
     <p><b>背景地図</b>：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院タイル</a>（淡色地図・標準地図・写真）。</p>
-    <p>本サイトは青木研究室（福井県立大学・青木和人）が作成したもので、国・自治体が作成・運営するものではありません。行政界・市町データは「<a href="https://ujigis.github.io/traffic-accident-map/" target="_blank" rel="noopener">全国交通事故マップ</a>」と共用しています。地図は目安であり、避難の判断は公式のハザードマップ等で確認してください。</p>
+    <p>本サイトは福井県立大学地域政策学部 青木研究室が作成したもので、国・自治体が作成・運営するものではありません。行政界・市町データは「<a href="https://ujigis.github.io/traffic-accident-map/" target="_blank" rel="noopener">全国交通事故マップ</a>」と共用しています。地図は目安であり、避難の判断は公式のハザードマップ等で確認してください。</p>
     <p>地図ライブラリ：MapLibre GL JS、PMTiles、jsPDF、shpjs。</p>
-    <p>© 青木研究室（福井県立大学）</p>
+    <p>© 福井県立大学地域政策学部 青木研究室</p>
   </div>
 </div>
 
@@ -406,7 +406,7 @@ function bindUI() {
   $('btnPdf').addEventListener('click', function () { exportMap('pdf'); });
   $('aboutLink').addEventListener('click', function (e) {
     e.preventDefault();
-    alert('【使い方】\n① 市町を選んで移動 → ② 背景を選ぶ（逃げ地図用は「淡色地図 50%」）→ 赤い枠（用紙全体）に収まるよう地図を動かす → PDF / PNG で保存。\n\n【出典】\n背景地図：国土地理院タイル\n浸水線：国土数値情報 洪水浸水想定区域データ（A31b、国土交通省）を加工して作成\n行政界：国土数値情報（国土交通省）\n\n行政界・市町データは「全国交通事故マップ」（青木研究室）と共用しています。');
+    alert('【使い方】\n① 市町を選んで移動 → ② 背景を選ぶ（逃げ地図用は「淡色地図 50%」）→ 赤い枠（用紙全体）に収まるよう地図を動かす → PDF / PNG で保存。\n\n【出典】\n背景地図：国土地理院タイル\n浸水線：国土数値情報 洪水浸水想定区域データ（A31b、国土交通省）を加工して作成\n行政界：国土数値情報（国土交通省）\n\n行政界・市町データは「全国交通事故マップ」（福井県立大学地域政策学部 青木研究室）と共用しています。');
   });
   exNote();
 }
