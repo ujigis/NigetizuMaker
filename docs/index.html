@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>逃げ地図 白地図メーカー（福井県版）</title>
+<meta name="description" content="福井県の洪水浸水想定区域の浸水線を地理院地図（淡色）に重ねて、A0〜A4の逃げ地図用の白地図をPDF・PNGで出力できるウェブGISです。">
+<link rel="stylesheet" href="https://ujigis.github.io/traffic-accident-map/lib/maplibre-gl.css?v=5.24.1">
+<style>
+:root{--ink:#12233a;--paper:#f4f6f3;--line:#d7ddd4;--river:#1f6f8b;--danger:#c3552f;}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;height:100vh;overflow:hidden;font-size:14px}
+header{background:var(--ink);color:#eef1e9;padding:10px 16px;display:flex;align-items:baseline;gap:12px;border-bottom:3px solid var(--river);flex-shrink:0}
+header h1{font-size:17px;margin:0}
+header span{font-size:12px;color:#c9d3c4}
+header a{color:#9fd3e6;font-size:12px;margin-left:auto}
+.layout{flex:1;display:flex;min-height:0}
+.side{width:320px;flex-shrink:0;background:#fff;border-right:1px solid var(--line);overflow-y:auto;padding:12px 14px 30px}
+.side h2{font-size:13px;color:var(--river);margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.side h2:first-child{margin-top:0}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0}
+.row>label.t{flex:0 0 62px;font-size:12.5px}
+.row.chk label{flex:1;cursor:pointer;font-size:13px}
+select,input[type=text],input[type=number]{width:100%;padding:6px 7px;border:1px solid var(--line);border-radius:3px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:#eef1e9;color:var(--ink);border-radius:3px;padding:7px 9px;cursor:pointer}
+button:hover{background:#e1e7da}
+button.primary{background:var(--river);border-color:var(--river);color:#fff;font-weight:600}
+button.primary:hover{background:#185a72}
+.btns{display:flex;gap:6px;margin:8px 0}
+.btns button{flex:1}
+.note{font-size:11.5px;line-height:1.6;color:#667a6b;margin:5px 0}
+.drop{border:1.5px dashed #aab7a9;border-radius:4px;padding:9px;text-align:center;font-size:12px;color:#5b6a5f;background:#fafbf9}
+.drop input{margin-top:6px;width:100%;font-size:11px}
+.list .it{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dotted var(--line);font-size:12.5px}
+.list .it span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .it button{padding:2px 7px;font-size:11px}
+.mapwrap{flex:1;position:relative;min-width:0}
+#map{position:absolute;inset:0}
+#frame{position:absolute;border:2px dashed var(--danger);pointer-events:none;z-index:5;box-shadow:0 0 0 6000px rgba(18,35,58,.18)}
+#frame b{position:absolute;top:-24px;left:0;background:var(--danger);color:#fff;font-size:11px;font-weight:400;padding:2px 7px;border-radius:2px;white-space:nowrap}
+#status{position:absolute;left:10px;bottom:10px;z-index:6;background:rgba(255,255,255,.93);padding:5px 10px;border-radius:3px;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.2);max-width:60%}
+#busy{position:fixed;inset:0;background:rgba(18,35,58,.5);z-index:50;display:none;align-items:center;justify-content:center;color:#fff;font-size:16px;text-align:center;padding:20px;line-height:1.8}
+#busy.on{display:flex}
+.cityLbl{font-size:12px;font-weight:700;color:#12233a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap;pointer-events:none}
+@media(max-width:760px){.layout{flex-direction:column}.side{width:100%;height:46%;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>逃げ地図 白地図メーカー</h1>
+  <span>福井県版 ／ 浸水線 × 地理院地図 → A0〜A4で出力</span>
+  <a href="#" id="aboutLink">使い方・出典</a>
+</header>
+
+<div class="layout">
+<div class="side">
+
+  <h2>① 場所へ移動</h2>
+  <div class="row"><label class="t">市町</label><select id="selCity"><option value="">福井県全体</option></select></div>
+
+  <h2>② 背景地図</h2>
+  <div class="row"><select id="selBase">
+    <option value="pale50" selected>淡色地図 50%（逃げ地図用）</option>
+    <option value="pale100">淡色地図 100%</option>
+    <option value="std">標準地図</option>
+    <option value="photo">写真</option>
+    <option value="none">背景なし（真っ白）</option>
+  </select></div>
+
+  <h2>③ 重ねる情報</h2>
+  <div class="row chk"><label><input type="checkbox" id="chkFlood" checked> 浸水線（黒線）</label></div>
+  <div class="row chk"><label><input type="checkbox" id="chkDosha"> 土砂災害警戒区域（点線）</label></div>
+  <div class="row chk"><label><input type="checkbox" id="chkFill"> 浸水域を薄く塗る（確認用）</label></div>
+  <div class="row"><label class="t">線の太さ</label><input type="number" id="numLine" value="0.96" min="0.1" max="5" step="0.05" style="width:80px"> <span style="font-size:12px">mm（紙の上）</span></div>
+  <div class="row chk"><label><input type="checkbox" id="chkBound"> 市町境界（青線）と市町名</label></div>
+  <div class="row"><label class="t">市町名</label><input type="number" id="numLbl" value="10" min="6" max="60" step="1" style="width:80px"> <span style="font-size:12px">pt</span></div>
+  <div class="note">浸水線は国土数値情報（洪水浸水想定区域 A31b）の福井県分から、区分を1つにまとめた外周線です。現在は 5335・5336・5436 の3つの地域メッシュ（東経135〜137度・北緯35.33〜36.67度）を収録し、福井県全域をカバーしています。</div>
+
+  <h2>④ 他のデータを重ねる（任意）</h2>
+  <div class="drop">シェイプファイル（.zip）または GeoJSON
+    <input type="file" id="file" accept=".zip,.geojson,.json" multiple>
+  </div>
+  <div class="note">.shp .dbf .prj .shx をまとめた zip を選ぶと、座標系を自動で変換して黒線で重ねます。データはこのブラウザの中だけで処理され、送信されません。</div>
+  <div id="upList" class="list"></div>
+
+  <h2>⑤ 印刷範囲と出力</h2>
+  <div class="row"><label class="t">用紙</label><select id="selPaper">
+    <option value="A0L" selected>A0 横</option><option value="A0P">A0 縦</option>
+    <option value="A1L">A1 横</option><option value="A1P">A1 縦</option>
+    <option value="A2L">A2 横</option><option value="A2P">A2 縦</option>
+    <option value="A3L">A3 横</option><option value="A3P">A3 縦</option>
+    <option value="A4L">A4 横</option><option value="A4P">A4 縦</option></select></div>
+  <div class="row"><label class="t">縮尺</label><select id="selScale">
+    <option value="1000">1 : 1,000</option><option value="1500">1 : 1,500</option>
+    <option value="2000">1 : 2,000</option><option value="2500" selected>1 : 2,500</option>
+    <option value="3000">1 : 3,000</option><option value="5000">1 : 5,000</option>
+    <option value="10000">1 : 10,000</option><option value="25000">1 : 25,000</option></select></div>
+  <div class="row chk"><label><input type="checkbox" id="chkParts" checked> 方位記号・縮尺・出典を入れる</label></div>
+  <div class="note">赤い破線の枠が用紙全体で、地図は用紙いっぱいに印刷されます（余白なし）。地図の中心が枠の中心です。</div>
+  <div class="btns"><button id="btnFit">枠が収まる大きさにする</button></div>
+  <div class="btns"><button id="btnPng">PNG保存</button><button id="btnPdf" class="primary">PDF出力</button></div>
+  <div class="note" id="exNote"></div>
+</div>
+
+<div class="mapwrap">
+  <div id="map"></div>
+  <div id="frame"><b id="frameLabel"></b></div>
+  <div id="status">読み込み中…</div>
+</div>
+</div>
+<div id="busy"><div id="busyMsg">出力用の地図を作成中…</div></div>
+
+<script src="https://ujigis.github.io/traffic-accident-map/lib/maplibre-gl.js?v=5.24.1"></script>
+<script src="https://ujigis.github.io/traffic-accident-map/lib/pmtiles.js?v=3.2.1"></script>
+<script src="lib/shp.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>
+(function () {
+'use strict';
+/* ===== 共用データ（交通事故WebGISと共用）と自前のデータ ===== */
+var SHARED = 'https://ujigis.github.io/traffic-accident-map/';
+var DOSHA_URL = new URL('data/fukui_dosha.pmtiles', location.href).href;
+var FLOOD_URL = new URL('data/fukui_flood.pmtiles', location.href).href;
+
+var BASE = {
+  pale:  { url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', max: 18 },
+  std:   { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', max: 18 },
+  photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', max: 18 }
+};
+var BASE_MODE = { pale50: ['pale', 0.5], pale100: ['pale', 1], std: ['std', 1], photo: ['photo', 1], none: [null, 1] };
+var PAPER = { A0L: [1189, 841, 'A0横'], A0P: [841, 1189, 'A0縦'], A1L: [841, 594, 'A1横'], A1P: [594, 841, 'A1縦'], A2L: [594, 420, 'A2横'], A2P: [420, 594, 'A2縦'], A3L: [420, 297, 'A3横'], A3P: [297, 420, 'A3縦'], A4L: [297, 210, 'A4横'], A4P: [210, 297, 'A4縦'] };
+var CSS_MM = 96 / 25.4;            // 紙1mmあたりのCSSピクセル
+var FUKUI = ['>=', 0, 0];          // 後で作る福井県のフィルタ
+
+var S = { base: 'pale50', flood: true, dosha: false, fill: false, bound: false, lineMm: 0.96, lblPt: 10, cities: null, fukui: [], up: { type: 'FeatureCollection', features: [] }, upFiles: [] };
+var $ = function (id) { return document.getElementById(id); };
+function status(t) { $('status').textContent = t; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var fukuiFilter = ['all', ['>=', ['to-number', ['get', 'c']], 18000], ['<', ['to-number', ['get', 'c']], 19000]];
+
+/* ===== 地図の部品（画面用・出力用で共通） ===== */
+function buildStyle(mode) {
+  var m = BASE_MODE[mode], style = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ffffff' } }] };
+  Object.keys(BASE).forEach(function (k) {
+    style.sources['bm_' + k] = { type: 'raster', tiles: [BASE[k].url], tileSize: 256, maxzoom: BASE[k].max };
+    style.layers.push({ id: 'bm_' + k, type: 'raster', source: 'bm_' + k, layout: { visibility: m[0] === k ? 'visible' : 'none' }, paint: { 'raster-opacity': m[1] } });
+  });
+  return style;
+}
+function setBase(map, mode) {
+  var m = BASE_MODE[mode];
+  Object.keys(BASE).forEach(function (k) {
+    map.setLayoutProperty('bm_' + k, 'visibility', m[0] === k ? 'visible' : 'none');
+    map.setPaintProperty('bm_' + k, 'raster-opacity', m[1]);
+  });
+}
+function addDataLayers(m, pxPerMm) {
+  m.addSource('flood', { type: 'vector', url: 'pmtiles://' + FLOOD_URL });
+  m.addLayer({ id: 'flood-fill', type: 'fill', source: 'flood', 'source-layer': 'flood', layout: { visibility: S.fill ? 'visible' : 'none' }, paint: { 'fill-color': '#2f7fd1', 'fill-opacity': 0.22 } });
+  m.addLayer({ id: 'flood-line', type: 'line', source: 'flood', 'source-layer': 'flood', layout: { visibility: S.flood ? 'visible' : 'none', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': S.lineMm * pxPerMm } });
+  m.addSource('dosha', { type: 'vector', url: 'pmtiles://' + DOSHA_URL });
+  m.addLayer({ id: 'dosha-line', type: 'line', source: 'dosha', 'source-layer': 'dosha', layout: { visibility: S.dosha ? 'visible' : 'none', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': S.lineMm * pxPerMm, 'line-dasharray': [4, 2] } });
+  m.addSource('bound', { type: 'vector', url: 'pmtiles://' + SHARED + 'data/bound.pmtiles' });
+  m.addLayer({ id: 'bd-city', type: 'line', source: 'bound', 'source-layer': 'city', filter: fukuiFilter, layout: { visibility: S.bound ? 'visible' : 'none', 'line-join': 'round' }, paint: { 'line-color': '#3579b1', 'line-width': 0.6 * pxPerMm } });
+  m.addSource('up', { type: 'geojson', data: S.up });
+  m.addLayer({ id: 'up-line', type: 'line', source: 'up', layout: { 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': S.lineMm * pxPerMm } });
+}
+
+/* ===== 画面の地図 ===== */
+var map, markers = [];
+function initMap() {
+  var protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol('pmtiles', protocol.tile);
+  map = new maplibregl.Map({ container: 'map', style: buildStyle(S.base), center: [136.22, 36.06], zoom: 12.2, maxZoom: 19, attributionControl: false });
+  window.__map = map;
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' }), 'bottom-right');
+  map.on('load', function () {
+    addDataLayers(map, 1);
+    updateFrame(); status('地図を表示しました');
+    fetch(SHARED + 'data/cities.json').then(function (r) { return r.json(); }).then(function (j) { S.cities = j; fillCities(); }).catch(function () { status('市町データを読めませんでした（地図は使えます）'); });
+  });
+  map.on('move', updateFrame); map.on('resize', updateFrame);
+}
+function fillCities() {
+  var list = S.cities['18'] || []; S.fukui = list;
+  list.forEach(function (r, i) { var o = document.createElement('option'); o.value = i; o.textContent = r[0]; $('selCity').appendChild(o); });
+  rebuildMarkers();
+}
+function rebuildMarkers() {
+  markers.forEach(function (m) { m.remove(); }); markers = [];
+  if (!S.bound) return;
+  S.fukui.forEach(function (r) {
+    var el = document.createElement('div'); el.className = 'cityLbl'; el.textContent = r[0];
+    markers.push(new maplibregl.Marker({ element: el }).setLngLat([(r[2] + r[4]) / 2, (r[3] + r[5]) / 2]).addTo(map));
+  });
+}
+
+/* ===== 印刷範囲の枠（用紙全体） ===== */
+function paperInfo() {
+  var p = PAPER[$('selPaper').value], sc = +$('selScale').value;
+  return { name: p[2], pw: p[0], ph: p[1], scale: sc, gw: p[0] / 1000 * sc, gh: p[1] / 1000 * sc };
+}
+function mppAt(zoom, lat) { return 78271.517 * Math.cos(lat * Math.PI / 180) / Math.pow(2, zoom); }
+function updateFrame() {
+  if (!map) return;
+  var pi = paperInfo(), c = map.getCenter(), mpp = mppAt(map.getZoom(), c.lat);
+  var w = pi.gw / mpp, h = pi.gh / mpp, mw = $('map').clientWidth, mh = $('map').clientHeight, f = $('frame');
+  f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.left = (mw - w) / 2 + 'px'; f.style.top = (mh - h) / 2 + 'px';
+  $('frameLabel').textContent = '用紙 ' + pi.name + ' 1:' + pi.scale.toLocaleString() + '（地上 ' + (pi.gw / 1000).toFixed(2) + 'km × ' + (pi.gh / 1000).toFixed(2) + 'km）';
+  var pxPerMm = w / pi.pw, lw = Math.max(0.8, S.lineMm * pxPerMm);
+  if (map.getLayer('flood-line')) { map.setPaintProperty('flood-line', 'line-width', lw); map.setPaintProperty('up-line', 'line-width', lw); map.setPaintProperty('dosha-line', 'line-width', lw); map.setPaintProperty('bd-city', 'line-width', Math.max(0.6, 0.6 * pxPerMm)); }
+}
+function fitFrame() {
+  var pi = paperInfo(), c = map.getCenter(), mw = $('map').clientWidth, mh = $('map').clientHeight;
+  var mpp = Math.max(pi.gw / (mw * 0.86), pi.gh / (mh * 0.86));
+  map.easeTo({ zoom: Math.min(Math.log2(78271.517 * Math.cos(c.lat * Math.PI / 180) / mpp), 19), duration: 400 });
+}
+
+/* ===== 他のデータの読み込み（任意） ===== */
+function addCollection(fc, name) {
+  var feats = (fc.features || []).filter(function (f) { return f.geometry && /Polygon|LineString/.test(f.geometry.type); });
+  S.up.features = S.up.features.concat(feats); S.upFiles.push({ name: name, n: feats.length });
+  return feats.length;
+}
+function renderUp() {
+  $('upList').innerHTML = S.upFiles.map(function (f, i) { return '<div class="it"><span>' + esc(f.name) + '（' + f.n + '）</span><button data-i="' + i + '">削除</button></div>'; }).join('');
+  $('upList').querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { S.up = { type: 'FeatureCollection', features: [] }; S.upFiles = []; map.getSource('up').setData(S.up); renderUp(); }); });
+  if (map.getSource('up')) map.getSource('up').setData(S.up);
+}
+async function handleFiles(files) {
+  status('読み込み中…'); var tot = 0;
+  for (var i = 0; i < files.length; i++) {
+    var file = files[i];
+    try {
+      if (/\.zip$/i.test(file.name)) { var out = await shp(await file.arrayBuffer()); (Array.isArray(out) ? out : [out]).forEach(function (fc) { tot += addCollection(fc, file.name); }); }
+      else tot += addCollection(JSON.parse(await file.text()), file.name);
+    } catch (e) { console.error(e); alert('「' + file.name + '」を読み込めませんでした。\nシェイプファイルは .shp .dbf .prj .shx をまとめた zip にしてください。\n\n' + e.message); }
+  }
+  renderUp(); status(tot ? tot + ' 図形を読み込みました' : '読み込める図形がありませんでした');
+}
+
+/* ===== 出力 ===== */
+function niceLen(m) { var p = Math.pow(10, Math.floor(Math.log10(m))), n = m / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; }
+function pickDpi(pi, cap) { var d = [288, 192, 144, 96]; for (var i = 0; i < d.length; i++) { var w = pi.pw / 25.4 * d[i], h = pi.ph / 25.4 * d[i]; if (w * h <= cap) return d[i]; } return 96; }
+
+/* 用紙上の部品（方位記号・縮尺・出典・市町名）を、css px 座標で描く */
+function drawOverlay(g, o) {
+  var pi = o.pi, u = Math.max(0.25, Math.min(pi.pw, pi.ph) / 841), mm = function (v) { return v * CSS_MM; };
+  var font = function (px, bold) { return (bold ? 'bold ' : '') + px + 'px "Hiragino Sans","Yu Gothic","Meiryo",sans-serif'; };
+  g.textBaseline = 'alphabetic';
+  /* 市町名 */
+  if (S.bound) {
+    var fs = S.lblPt * 96 / 72; g.font = font(fs, true); g.textAlign = 'center'; g.lineJoin = 'round';
+    S.fukui.forEach(function (r) {
+      var p = o.toPage((r[2] + r[4]) / 2, (r[3] + r[5]) / 2);
+      if (p[0] < -50 || p[1] < -50 || p[0] > o.W + 50 || p[1] > o.H + 50) return;
+      g.lineWidth = fs * 0.28; g.strokeStyle = '#fff'; g.strokeText(r[0], p[0], p[1]); g.fillStyle = '#12233a'; g.fillText(r[0], p[0], p[1]);
+    });
+  }
+  if (!$('chkParts').checked) return;
+  /* 方位記号（左上） */
+  var ax = mm(30 * u), ay = mm(14 * u), ah = mm(52 * u), aw = mm(16 * u);
+  g.fillStyle = '#000'; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax - aw / 2, ay + ah); g.lineTo(ax, ay + ah * 0.72); g.closePath(); g.fill();
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = Math.max(1, mm(0.5 * u)); g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + aw / 2, ay + ah); g.lineTo(ax, ay + ah * 0.72); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#000'; g.textAlign = 'center'; g.font = font(mm(15 * u), true); g.fillText('N', ax, ay - mm(2 * u));
+  /* 縮尺の数値（左下） */
+  g.textAlign = 'left'; g.fillStyle = '#000'; g.font = font(mm(11 * u), true); g.fillText('1 : ' + pi.scale.toLocaleString(), mm(14 * u), o.H - mm(14 * u));
+  /* 縮尺バー（右下）：5区間の白黒の箱 */
+  var totalM = niceLen(pi.gw * 0.16), segM = totalM / 5, segPx = mm(segM / pi.scale * 1000), bh = mm(4.5 * u), bx = o.W - mm(14 * u) - segPx * 5, by = o.H - mm(22 * u);
+  g.lineWidth = Math.max(1, mm(0.4 * u)); g.strokeStyle = '#000';
+  for (var i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#fff' : '#000'; g.fillRect(bx + i * segPx, by, segPx, bh); g.strokeRect(bx + i * segPx, by, segPx, bh); }
+  g.fillStyle = '#000'; g.font = font(mm(6.5 * u), false); g.textAlign = 'center';
+  g.fillText('0', bx, by - mm(2 * u)); g.fillText(totalM >= 1000 ? (totalM / 1000) + ' km' : totalM + ' m', bx + segPx * 5, by - mm(2 * u));
+  /* 出典（下の中央） */
+  g.textAlign = 'center'; g.fillStyle = '#333'; g.font = font(Math.max(mm(2.6), mm(5 * u)), false);
+  g.fillText('背景：地理院タイル（国土地理院）／ 浸水線：国土数値情報（洪水浸水想定区域データ A31b、国土交通省）を加工して作成' + (S.dosha ? ' ／ 土砂災害警戒区域：国土数値情報（A33）を加工して作成' : '') + (S.bound ? ' ／ 行政界：国土数値情報' : ''), o.W / 2, o.H - mm(4 * u));
+}
+
+async function exportMap(kind) {
+  var pi = paperInfo(), dpi = pickDpi(pi, kind === 'png' ? 24e6 : 36e6), pr = dpi / 96;
+  var W = Math.ceil(pi.pw * CSS_MM), H = Math.ceil(pi.ph * CSS_MM);
+  var maxT = Math.floor(4096 / pr), nx = Math.ceil(W / maxT), ny = Math.ceil(H / maxT);
+  var tw = Math.ceil(W / nx), th = Math.ceil(H / ny); if (tw % 2) tw++; if (th % 2) th++;
+  var c0 = map.getCenter(), mpp = pi.scale * 0.0254 / 96, Z = Math.log2(78271.517 * Math.cos(c0.lat * Math.PI / 180) / mpp);
+  var ws = 512 * Math.pow(2, Z), mc0 = maplibregl.MercatorCoordinate.fromLngLat(c0);
+  var toPage = function (lng, lat) { var q = maplibregl.MercatorCoordinate.fromLngLat({ lng: lng, lat: lat }); return [W / 2 + (q.x - mc0.x) * ws, H / 2 + (q.y - mc0.y) * ws]; };
+  busy(true, pi.name + ' 1:' + pi.scale.toLocaleString() + '（' + dpi + 'dpi、' + (nx * ny) + '分割）を作成中です。\n背景地図の読み込みに数十秒〜数分かかります。');
+  var div = document.createElement('div'); div.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + tw + 'px;height:' + th + 'px'; document.body.appendChild(div);
+  var m2 = null;
+  try {
+    m2 = new maplibregl.Map({ container: div, style: buildStyle(S.base), center: [c0.lng, c0.lat], zoom: Z, pixelRatio: pr, interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true } });
+    await new Promise(function (res, rej) { m2.on('load', res); setTimeout(function () { rej(new Error('出力用の地図を開始できませんでした')); }, 30000); });
+    addDataLayers(m2, CSS_MM);
+    var pdf = null, big = null, J = window.jspdf && window.jspdf.jsPDF;
+    if (kind === 'pdf') pdf = new J({ orientation: pi.pw > pi.ph ? 'landscape' : 'portrait', unit: 'mm', format: [pi.pw, pi.ph], compress: true });
+    else { big = document.createElement('canvas'); big.width = nx * tw * pr; big.height = ny * th * pr; }
+    for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) {
+      $('busyMsg').textContent = pi.name + ' 1:' + pi.scale.toLocaleString() + '：' + (j * nx + i + 1) + ' / ' + (nx * ny) + ' を作成中です。';
+      var q = new maplibregl.MercatorCoordinate(mc0.x + (i * tw + tw / 2 - W / 2) / ws, mc0.y + (j * th + th / 2 - H / 2) / ws, 0).toLngLat();
+      m2.jumpTo({ center: q, zoom: Z }); await sleep(300);
+      var t0 = Date.now(); while (!(m2.loaded() && m2.areTilesLoaded()) && Date.now() - t0 < 60000) await sleep(250);
+      await sleep(250);
+      var src = await new Promise(function (res) { m2.once('render', function () { res(m2.getCanvas()); }); m2.triggerRepaint(); });
+      var cv = document.createElement('canvas'); cv.width = Math.round(tw * pr); cv.height = Math.round(th * pr);
+      var g = cv.getContext('2d'); g.drawImage(src, 0, 0, cv.width, cv.height);
+      g.save(); g.setTransform(pr, 0, 0, pr, -i * tw * pr, -j * th * pr); drawOverlay(g, { pi: pi, W: W, H: H, toPage: toPage }); g.restore();
+      if (pdf) pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', i * tw / CSS_MM, j * th / CSS_MM, tw / CSS_MM, th / CSS_MM, undefined, 'FAST');
+      else big.getContext('2d').drawImage(cv, i * tw * pr, j * th * pr);
+    }
+    var base = '逃げ地図白地図_' + pi.name + '_1-' + pi.scale;
+    if (pdf) pdf.save(base + '.pdf');
+    else await new Promise(function (res) { big.toBlob(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = base + '.png'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000); res(); }); });
+    status('出力しました（' + dpi + 'dpi）');
+  } catch (e) { console.error(e); alert('出力に失敗しました。\n' + e.message); status('出力に失敗しました'); }
+  try { if (m2) m2.remove(); } catch (e) {}
+  div.remove(); busy(false);
+}
+function busy(on, msg) { $('busy').classList.toggle('on', on); if (msg) $('busyMsg').innerText = msg; }
+function exNote() {
+  var pi = paperInfo();
+  $('exNote').textContent = 'PDF ' + pickDpi(pi, 36e6) + 'dpi ／ PNG ' + pickDpi(pi, 24e6) + 'dpi（用紙が大きいほど解像度は下がります。線は細かく出ます）';
+}
+
+/* ===== 画面の部品をつなぐ ===== */
+function bindUI() {
+  $('selCity').addEventListener('change', function () {
+    var v = $('selCity').value;
+    if (v === '') { map.fitBounds([[135.45, 35.35], [136.88, 36.30]], { padding: 20 }); return; }
+    var r = S.fukui[v]; map.fitBounds([[r[2], r[3]], [r[4], r[5]]], { padding: 40 });
+  });
+  $('selBase').addEventListener('change', function (e) { S.base = e.target.value; setBase(map, S.base); });
+  $('chkFlood').addEventListener('change', function (e) { S.flood = e.target.checked; map.setLayoutProperty('flood-line', 'visibility', S.flood ? 'visible' : 'none'); });
+  $('chkDosha').addEventListener('change', function (e) { S.dosha = e.target.checked; map.setLayoutProperty('dosha-line', 'visibility', S.dosha ? 'visible' : 'none'); });
+  $('chkFill').addEventListener('change', function (e) { S.fill = e.target.checked; map.setLayoutProperty('flood-fill', 'visibility', S.fill ? 'visible' : 'none'); });
+  $('numLine').addEventListener('input', function (e) { var v = parseFloat(e.target.value); if (v > 0) { S.lineMm = v; updateFrame(); } });
+  $('chkBound').addEventListener('change', function (e) { S.bound = e.target.checked; map.setLayoutProperty('bd-city', 'visibility', S.bound ? 'visible' : 'none'); rebuildMarkers(); });
+  $('numLbl').addEventListener('input', function (e) { var v = parseFloat(e.target.value); if (v > 0) S.lblPt = v; });
+  $('file').addEventListener('change', function (e) { handleFiles(Array.prototype.slice.call(e.target.files)); e.target.value = ''; });
+  $('selPaper').addEventListener('change', function () { updateFrame(); exNote(); }); $('selScale').addEventListener('change', updateFrame);
+  $('btnFit').addEventListener('click', fitFrame);
+  $('btnPng').addEventListener('click', function () { exportMap('png'); });
+  $('btnPdf').addEventListener('click', function () { exportMap('pdf'); });
+  $('aboutLink').addEventListener('click', function (e) {
+    e.preventDefault();
+    alert('【使い方】\n① 市町を選んで移動 → ② 背景を選ぶ（逃げ地図用は「淡色地図 50%」）→ 赤い枠（用紙全体）に収まるよう地図を動かす → PDF / PNG で保存。\n\n【出典】\n背景地図：国土地理院タイル\n浸水線：国土数値情報 洪水浸水想定区域データ（A31b、国土交通省）を加工して作成\n行政界：国土数値情報（国土交通省）\n\n行政界・市町データは「全国交通事故マップ」（青木研究室）と共用しています。');
+  });
+  exNote();
+}
+bindUI(); initMap();
+})();
+</script>
+</body>
+</html>
