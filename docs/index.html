@@ -42,6 +42,7 @@ button.primary:hover{background:#185a72}
 #status{position:absolute;left:10px;bottom:10px;z-index:6;background:rgba(255,255,255,.93);padding:5px 10px;border-radius:3px;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.2);max-width:60%}
 #busy{position:fixed;inset:0;background:rgba(18,35,58,.5);z-index:50;display:none;align-items:center;justify-content:center;color:#fff;font-size:16px;text-align:center;padding:20px;line-height:1.8}
 #busy.on{display:flex}
+.townLbl{font-size:11px;font-weight:600;color:#8a4a10;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap;pointer-events:none}
 .cityLbl{font-size:12px;font-weight:700;color:#12233a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap;pointer-events:none}
 @media(max-width:760px){.layout{flex-direction:column}.side{width:100%;height:46%;border-right:0;border-bottom:1px solid var(--line)}}
 </style>
@@ -74,6 +75,8 @@ button.primary:hover{background:#185a72}
   <div class="row chk"><label><input type="checkbox" id="chkFill"> 浸水域を薄く塗る（確認用）</label></div>
   <div class="row"><label class="t">線の太さ</label><input type="number" id="numLine" value="0.96" min="0.1" max="5" step="0.05" style="width:80px"> <span style="font-size:12px">mm（紙の上）</span></div>
   <div class="row chk"><label><input type="checkbox" id="chkBound"> 市町境界（青線）と市町名</label></div>
+  <div class="row chk"><label><input type="checkbox" id="chkTown"> 町丁目境界（橙線）と町丁目名（確認用）</label></div>
+  <div class="row chk"><label><input type="checkbox" id="chkHz"> 浸水深ラスター（色分け・確認用／ネット経由）</label></div>
   <div class="row"><label class="t">市町名</label><input type="number" id="numLbl" value="10" min="6" max="60" step="1" style="width:80px"> <span style="font-size:12px">pt</span></div>
   <div class="note">浸水線は国土数値情報（洪水浸水想定区域 A31b）の福井県分から、区分を1つにまとめた外周線です。現在は 5335・5336・5436 の3つの地域メッシュ（東経135〜137度・北緯35.33〜36.67度）を収録し、福井県全域をカバーしています。</div>
 
@@ -133,7 +136,7 @@ var PAPER = { A0L: [1189, 841, 'A0横'], A0P: [841, 1189, 'A0縦'], A1L: [841, 5
 var CSS_MM = 96 / 25.4;            // 紙1mmあたりのCSSピクセル
 var FUKUI = ['>=', 0, 0];          // 後で作る福井県のフィルタ
 
-var S = { base: 'pale50', flood: true, dosha: false, fill: false, bound: false, lineMm: 0.96, lblPt: 10, cities: null, fukui: [], up: { type: 'FeatureCollection', features: [] }, upFiles: [] };
+var S = { base: 'pale50', flood: true, dosha: false, fill: false, bound: false, town: false, hz: false, townLbl: null, lineMm: 0.96, lblPt: 10, cities: null, fukui: [], up: { type: 'FeatureCollection', features: [] }, upFiles: [] };
 var $ = function (id) { return document.getElementById(id); };
 function status(t) { $('status').textContent = t; }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -156,7 +159,13 @@ function setBase(map, mode) {
     map.setPaintProperty('bm_' + k, 'raster-opacity', m[1]);
   });
 }
+var HZ_FLOOD = 'https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png';
+var TOWN_URL = new URL('data/fukui_town.pmtiles', location.href).href;
 function addDataLayers(m, pxPerMm) {
+  m.addSource('hz', { type: 'raster', tiles: [HZ_FLOOD], tileSize: 256, maxzoom: 17, attribution: '' });
+  m.addLayer({ id: 'hz-flood', type: 'raster', source: 'hz', layout: { visibility: S.hz ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.75 } });
+  m.addSource('town', { type: 'vector', url: 'pmtiles://' + TOWN_URL });
+  m.addLayer({ id: 'town-line', type: 'line', source: 'town', 'source-layer': 'town', layout: { visibility: S.town ? 'visible' : 'none', 'line-join': 'round' }, paint: { 'line-color': '#d9772b', 'line-width': 0.8, 'line-dasharray': [3, 2] } });
   m.addSource('flood', { type: 'vector', url: 'pmtiles://' + FLOOD_URL });
   m.addLayer({ id: 'flood-fill', type: 'fill', source: 'flood', 'source-layer': 'flood', layout: { visibility: S.fill ? 'visible' : 'none' }, paint: { 'fill-color': '#2f7fd1', 'fill-opacity': 0.22 } });
   m.addLayer({ id: 'flood-line', type: 'line', source: 'flood', 'source-layer': 'flood', layout: { visibility: S.flood ? 'visible' : 'none', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': S.lineMm * pxPerMm } });
@@ -184,11 +193,27 @@ function initMap() {
     fetch(SHARED + 'data/cities.json').then(function (r) { return r.json(); }).then(function (j) { S.cities = j; fillCities(); }).catch(function () { status('市町データを読めませんでした（地図は使えます）'); });
   });
   map.on('move', updateFrame); map.on('resize', updateFrame);
+  map.on('moveend', updateTownLabels);
 }
 function fillCities() {
   var list = S.cities['18'] || []; S.fukui = list;
   list.forEach(function (r, i) { var o = document.createElement('option'); o.value = i; o.textContent = r[0]; $('selCity').appendChild(o); });
   rebuildMarkers();
+}
+var townMarkers = [];
+function loadTownLbl(cb) {
+  if (S.townLbl) return cb();
+  fetch(new URL('data/fukui_town_labels.json', location.href).href).then(function (r) { return r.json(); }).then(function (j) { S.townLbl = j; cb(); }).catch(function () { S.townLbl = []; cb(); });
+}
+function updateTownLabels() {
+  townMarkers.forEach(function (m) { m.remove(); }); townMarkers = [];
+  if (!S.town || !S.townLbl || map.getZoom() < 13.5) return;
+  var b = map.getBounds(), n = 0;
+  for (var i = 0; i < S.townLbl.length && n < 400; i++) {
+    var r = S.townLbl[i]; if (r[1] < b.getWest() || r[1] > b.getEast() || r[2] < b.getSouth() || r[2] > b.getNorth()) continue;
+    var el = document.createElement('div'); el.className = 'townLbl'; el.textContent = r[0];
+    townMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([r[1], r[2]]).addTo(map)); n++;
+  }
 }
 function rebuildMarkers() {
   markers.forEach(function (m) { m.remove(); }); markers = [];
@@ -261,6 +286,14 @@ function drawOverlay(g, o) {
       g.lineWidth = fs * 0.28; g.strokeStyle = '#fff'; g.strokeText(r[0], p[0], p[1]); g.fillStyle = '#12233a'; g.fillText(r[0], p[0], p[1]);
     });
   }
+  if (S.town && S.townLbl && o.zoom >= 13.5) {
+    var tf = 9 * 96 / 72; g.font = font(tf, true); g.textAlign = 'center'; g.lineJoin = 'round';
+    S.townLbl.forEach(function (r) {
+      var p = o.toPage(r[1], r[2]);
+      if (p[0] < 0 || p[1] < 0 || p[0] > o.W || p[1] > o.H) return;
+      g.lineWidth = tf * 0.28; g.strokeStyle = '#fff'; g.strokeText(r[0], p[0], p[1]); g.fillStyle = '#8a4a10'; g.fillText(r[0], p[0], p[1]);
+    });
+  }
   if (!$('chkParts').checked) return;
   /* 方位記号（左上） */
   var ax = mm(30 * u), ay = mm(14 * u), ah = mm(52 * u), aw = mm(16 * u);
@@ -277,7 +310,7 @@ function drawOverlay(g, o) {
   g.fillText('0', bx, by - mm(2 * u)); g.fillText(totalM >= 1000 ? (totalM / 1000) + ' km' : totalM + ' m', bx + segPx * 5, by - mm(2 * u));
   /* 出典（下の中央） */
   g.textAlign = 'center'; g.fillStyle = '#333'; g.font = font(Math.max(mm(2.6), mm(5 * u)), false);
-  g.fillText('背景：地理院タイル（国土地理院）／ 浸水線：国土数値情報（洪水浸水想定区域データ A31b、国土交通省）を加工して作成' + (S.dosha ? ' ／ 土砂災害警戒区域：国土数値情報（A33）を加工して作成' : '') + (S.bound ? ' ／ 行政界：国土数値情報' : ''), o.W / 2, o.H - mm(4 * u));
+  g.fillText('背景：地理院タイル（国土地理院）／ 浸水線：国土数値情報（洪水浸水想定区域データ A31b、国土交通省）を加工して作成' + (S.dosha ? ' ／ 土砂災害警戒区域：国土数値情報（A33）を加工して作成' : '') + (S.bound ? ' ／ 行政界：国土数値情報' : '') + (S.town ? ' ／ 町丁・字界：政府統計の総合窓口（e-Stat）' : '') + (S.hz ? ' ／ 浸水深：重ねるハザードマップ（国土交通省・国土地理院）' : ''), o.W / 2, o.H - mm(4 * u));
 }
 
 async function exportMap(kind) {
@@ -307,7 +340,7 @@ async function exportMap(kind) {
       var src = await new Promise(function (res) { m2.once('render', function () { res(m2.getCanvas()); }); m2.triggerRepaint(); });
       var cv = document.createElement('canvas'); cv.width = Math.round(tw * pr); cv.height = Math.round(th * pr);
       var g = cv.getContext('2d'); g.drawImage(src, 0, 0, cv.width, cv.height);
-      g.save(); g.setTransform(pr, 0, 0, pr, -i * tw * pr, -j * th * pr); drawOverlay(g, { pi: pi, W: W, H: H, toPage: toPage }); g.restore();
+      g.save(); g.setTransform(pr, 0, 0, pr, -i * tw * pr, -j * th * pr); drawOverlay(g, { pi: pi, W: W, H: H, toPage: toPage, zoom: Z }); g.restore();
       if (pdf) pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', i * tw / CSS_MM, j * th / CSS_MM, tw / CSS_MM, th / CSS_MM, undefined, 'FAST');
       else big.getContext('2d').drawImage(cv, i * tw * pr, j * th * pr);
     }
@@ -337,6 +370,8 @@ function bindUI() {
   $('chkDosha').addEventListener('change', function (e) { S.dosha = e.target.checked; map.setLayoutProperty('dosha-line', 'visibility', S.dosha ? 'visible' : 'none'); });
   $('chkFill').addEventListener('change', function (e) { S.fill = e.target.checked; map.setLayoutProperty('flood-fill', 'visibility', S.fill ? 'visible' : 'none'); });
   $('numLine').addEventListener('input', function (e) { var v = parseFloat(e.target.value); if (v > 0) { S.lineMm = v; updateFrame(); } });
+  $('chkHz').addEventListener('change', function (e) { S.hz = e.target.checked; map.setLayoutProperty('hz-flood', 'visibility', S.hz ? 'visible' : 'none'); });
+  $('chkTown').addEventListener('change', function (e) { S.town = e.target.checked; map.setLayoutProperty('town-line', 'visibility', S.town ? 'visible' : 'none'); loadTownLbl(updateTownLabels); });
   $('chkBound').addEventListener('change', function (e) { S.bound = e.target.checked; map.setLayoutProperty('bd-city', 'visibility', S.bound ? 'visible' : 'none'); rebuildMarkers(); });
   $('numLbl').addEventListener('input', function (e) { var v = parseFloat(e.target.value); if (v > 0) S.lblPt = v; });
   $('file').addEventListener('change', function (e) { handleFiles(Array.prototype.slice.call(e.target.files)); e.target.value = ''; });
