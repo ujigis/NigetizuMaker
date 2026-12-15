@@ -29,6 +29,7 @@ button.primary{background:var(--river);border-color:var(--river);color:#fff;font
 button.primary:hover{background:#185a72}
 .btns{display:flex;gap:6px;margin:8px 0}
 .btns button{flex:1}
+.credit{margin-top:18px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;line-height:1.65;color:#667a6b}.credit h2{font-size:12px;margin:0 0 4px}.credit p{margin:4px 0}.credit a{color:#2c6e8f}
 .note{font-size:11.5px;line-height:1.6;color:#667a6b;margin:5px 0}
 .drop{border:1.5px dashed #aab7a9;border-radius:4px;padding:9px;text-align:center;font-size:12px;color:#5b6a5f;background:#fafbf9}
 .drop input{margin-top:6px;width:100%;font-size:11px}
@@ -71,7 +72,7 @@ button.primary:hover{background:#185a72}
 
   <h2>③ 重ねる情報</h2>
   <div class="row chk"><label><input type="checkbox" id="chkFlood" checked> 浸水線（黒線）</label></div>
-  <div class="row chk"><label><input type="checkbox" id="chkDosha"> 土砂災害警戒区域（点線）</label></div>
+  <div class="row chk"><label><input type="checkbox" id="chkDosha" checked> 土砂災害警戒区域（点線）</label></div>
   <div class="row chk"><label><input type="checkbox" id="chkFill"> 浸水域を薄く塗る（確認用）</label></div>
   <div class="row"><label class="t">線の太さ</label><input type="number" id="numLine" value="0.96" min="0.1" max="5" step="0.05" style="width:80px"> <span style="font-size:12px">mm（紙の上）</span></div>
   <div class="row chk"><label><input type="checkbox" id="chkBound"> 市町境界（青線）と市町名</label></div>
@@ -104,6 +105,18 @@ button.primary:hover{background:#185a72}
   <div class="btns"><button id="btnFit">枠が収まる大きさにする</button></div>
   <div class="btns"><button id="btnPng">PNG保存</button><button id="btnPdf" class="primary">PDF出力</button></div>
   <div class="note" id="exNote"></div>
+
+  <div class="credit">
+    <h2>出典・クレジット</h2>
+    <p><b>浸水線</b>：国土交通省「国土数値情報 洪水浸水想定区域データ（A31b）」（想定最大規模）を加工して作成。</p>
+    <p><b>土砂災害警戒区域</b>：国土交通省「国土数値情報 土砂災害警戒区域データ（A33）」を加工して作成。</p>
+    <p><b>行政界</b>：国土数値情報（行政区域データ）。<b>町丁・字界</b>：政府統計の総合窓口（e-Stat）「境界データ（町丁・字等、2020年国勢調査）」を加工して作成。</p>
+    <p><b>浸水深ラスター</b>：国土交通省・国土地理院「重ねるハザードマップ」のタイルを表示（確認用）。</p>
+    <p><b>背景地図</b>：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院タイル</a>（淡色地図・標準地図・写真）。</p>
+    <p>本サイトは青木研究室（福井県立大学・青木和人）が作成したもので、国・自治体が作成・運営するものではありません。行政界・市町データは「<a href="https://ujigis.github.io/traffic-accident-map/" target="_blank" rel="noopener">全国交通事故マップ</a>」と共用しています。地図は目安であり、避難の判断は公式のハザードマップ等で確認してください。</p>
+    <p>地図ライブラリ：MapLibre GL JS、PMTiles、jsPDF、shpjs。</p>
+    <p>© 青木研究室（福井県立大学）</p>
+  </div>
 </div>
 
 <div class="mapwrap">
@@ -136,7 +149,7 @@ var PAPER = { A0L: [1189, 841, 'A0横'], A0P: [841, 1189, 'A0縦'], A1L: [841, 5
 var CSS_MM = 96 / 25.4;            // 紙1mmあたりのCSSピクセル
 var FUKUI = ['>=', 0, 0];          // 後で作る福井県のフィルタ
 
-var S = { base: 'pale50', flood: true, dosha: false, fill: false, bound: false, town: false, hz: false, townLbl: null, lineMm: 0.96, lblPt: 10, cities: null, fukui: [], up: { type: 'FeatureCollection', features: [] }, upFiles: [] };
+var S = { base: 'pale50', flood: true, dosha: true, fill: false, bound: false, town: false, hz: false, townLbl: null, lineMm: 0.96, lblPt: 10, cities: null, fukui: [], up: { type: 'FeatureCollection', features: [] }, upFiles: [] };
 var $ = function (id) { return document.getElementById(id); };
 function status(t) { $('status').textContent = t; }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
