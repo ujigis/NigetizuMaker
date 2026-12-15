@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>逃げ地図 白地図メーカー（福井県版）</title>
+<title>「逃げ地図用白地図（福井県版）」作成メーカー</title>
 <meta name="description" content="福井県の洪水浸水想定区域の浸水線を地理院地図（淡色）に重ねて、A0〜A4の逃げ地図用の白地図をPDF・PNGで出力できるウェブGISです。">
 <link rel="stylesheet" href="https://ujigis.github.io/traffic-accident-map/lib/maplibre-gl.css?v=5.24.1">
 <style>
@@ -11,10 +11,10 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{font-family:"Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;height:100vh;overflow:hidden;font-size:14px}
-header{background:var(--ink);color:#eef1e9;padding:10px 16px;display:flex;align-items:baseline;gap:12px;border-bottom:3px solid var(--river);flex-shrink:0}
-header h1{font-size:17px;margin:0}
-header span{font-size:12px;color:#c9d3c4}
-header a{color:#9fd3e6;font-size:12px;margin-left:auto}
+header{background:var(--ink);color:#eef1e9;padding:10px 16px;display:flex;align-items:center;gap:12px;border-bottom:3px solid var(--river);flex-shrink:0}
+header h1{font-size:18px;margin:0;white-space:nowrap}
+header span{font-size:13.5px;line-height:1.5;color:#dbe4d6}
+header a{color:#fff;background:#2c6e8f;font-size:15px;font-weight:700;text-decoration:none;padding:6px 14px;border-radius:6px;margin-left:auto;white-space:nowrap}header a:hover{background:#357fa3}
 .layout{flex:1;display:flex;min-height:0}
 .side{width:320px;flex-shrink:0;background:#fff;border-right:1px solid var(--line);overflow-y:auto;padding:12px 14px 30px}
 .side h2{font-size:13px;color:var(--river);margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
@@ -29,6 +29,8 @@ button.primary{background:var(--river);border-color:var(--river);color:#fff;font
 button.primary:hover{background:#185a72}
 .btns{display:flex;gap:6px;margin:8px 0}
 .btns button{flex:1}
+.intro{background:#f3f7f2;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-bottom:10px;font-size:12px;line-height:1.65;color:#33463a}.introimg{width:100%;height:150px;object-fit:cover;object-position:50% 45%;border-radius:4px;display:block}.cap{font-size:10.5px;color:#7a8c7f;margin:2px 0 6px}
+.intro p{margin:4px 0}.intro .lk{font-size:11.5px}.intro a{color:#2c6e8f}
 .credit{margin-top:18px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;line-height:1.65;color:#667a6b}.credit h2{font-size:12px;margin:0 0 4px}.credit p{margin:4px 0}.credit a{color:#2c6e8f}
 .note{font-size:11.5px;line-height:1.6;color:#667a6b;margin:5px 0}
 .drop{border:1.5px dashed #aab7a9;border-radius:4px;padding:9px;text-align:center;font-size:12px;color:#5b6a5f;background:#fafbf9}
@@ -50,13 +52,21 @@ button.primary:hover{background:#185a72}
 </head>
 <body>
 <header>
-  <h1>逃げ地図 白地図メーカー</h1>
-  <span>福井県版 ／ 浸水線 × 地理院地図 → A0〜A4で出力</span>
+  <h1>「逃げ地図用白地図（福井県版）」作成メーカー</h1>
+  <span>福井県の浸水想定区域・土砂災害警戒区域を地理院地図に重ねて、逃げ地図ワークショップ用の白地図（A0〜A4）を PDF・PNG で作れます。市町を選び、赤い枠に収めて保存するだけです。</span>
   <a href="#" id="aboutLink">使い方・出典</a>
 </header>
 
 <div class="layout">
 <div class="side">
+
+  <div class="intro">
+    <img src="img/nigechizu_workshop.jpg" alt="逃げ地図づくりのようす（白地図に色鉛筆で避難路を描き込む）" class="introimg">
+    <div class="cap">逃げ地図づくりのようす</div>
+    <p><b>逃げ地図とは</b><br>白地図の上に、避難目標地点までの道のりを、避難にかかる時間ごとに色分けして描く地図です。「どこへ逃げるか」「どれくらい時間がかかるか」が見てわかります。地図をつくる過程で地域の情報を出し合い、防災意識を高めることが本来の目的です。</p>
+    <p><b>このサイトは</b><br>逃げ地図づくりの下準備になる「白地図」を、ブラウザだけで作るための WebGIS です（福井県版）。地理院地図の淡色地図に、浸水想定区域の浸水線と土砂災害警戒区域を黒線で重ね、A0〜A4 の用紙で PDF・PNG に出力できます。ソフトのインストールは要りません。</p>
+    <p class="lk">▶ 逃げ地図の作り方・マニュアル：<a href="https://nigechizu.jsurp.jp/" target="_blank" rel="noopener">逃げ地図研究会</a>（日本都市計画家協会）<br>▶ 福井県の活動：ふくい逃げ地図研究会（<a href="https://www.instagram.com/fukui_nigechizu/" target="_blank" rel="noopener">Instagram</a>／<a href="https://www.facebook.com/p/%E3%81%B5%E3%81%8F%E3%81%84%E9%80%83%E3%81%92%E5%9C%B0%E5%9B%B3%E7%A0%94%E7%A9%B6%E4%BC%9A-61566165264570/" target="_blank" rel="noopener">Facebook</a>）</p>
+  </div>
 
   <h2>① 場所へ移動</h2>
   <div class="row"><label class="t">市町</label><select id="selCity"><option value="">福井県全体</option></select></div>
